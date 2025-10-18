@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Trader P&L Tracker — Local</title>
+  <link rel="icon" href="data:;base64,iVBORw0KGgo=" />
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#60a5fa;--success:#10b981;--danger:#ef4444}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;background:linear-gradient(180deg,#071028 0%, #081426 100%);color:#e6eef6;min-height:100vh;padding:28px}
+    .wrap{max-width:1100px;margin:0 auto}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px}
+    button{background:var(--accent);border:none;padding:8px 12px;border-radius:10px;color:#02101a;cursor:pointer;font-weight:600}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+    .stat{padding:12px;border-radius:8px}
+    .stat h3{margin:0;font-size:13px;color:var(--muted)}
+    .stat p{margin:6px 0 0;font-size:20px;font-weight:700}
+    .green{color:var(--success)}
+    .red{color:var(--danger)}
+    main{display:grid;grid-template-columns:1fr 420px;gap:12px}
+    form{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+    input,textarea,select{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:8px;color:inherit}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.03);font-size:13px}
+    td.actions{white-space:nowrap}
+    .small{font-size:12px;color:var(--muted)}
+    .muted{color:var(--muted)}
+    .center{text-align:center}
+    .note{font-size:12px;color:var(--muted);margin-top:8px}
+    .controls-right{display:flex;gap:8px}
+    .danger-btn{background:var(--danger);color:white}
+    .success-btn{background:var(--success);color:#02101a}
+    .chart-wrap{height:260px}
+    footer{margin-top:16px;color:var(--muted);font-size:13px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}.main{grid-template-columns:1fr}
+      main{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Trader P&L Tracker (Local)</h1>
+        <div class="small muted">Single-user, data stored only in your browser (localStorage)</div>
+      </div>
+      <div class="controls">
+        <button id="setInitialBtn" class="ghost">Set / Update Initial Capital</button>
+        <button id="exportBtn">Export JSON</button>
+        <button id="importBtn" class="ghost">Import JSON</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="grid">
+        <div class="stat card">
+          <h3>Current Capital</h3>
+          <p id="currentCapital">₹0.00</p>
+          <div class="note">Initial capital + cumulative P/L</div>
+        </div>
+        <div class="stat card">
+          <h3>Today's P/L</h3>
+          <p id="todayPL">₹0.00</p>
+          <div class="note" id="todayDate">—</div>
+        </div>
+        <div class="stat card">
+          <h3>Total Realised P/L</h3>
+          <p id="totalPL">₹0.00</p>
+          <div class="note">Sum of all recorded day P/L</div>
+        </div>
+      </div>
+
+      <main>
+        <section class="card">
+          <h3 style="margin-top:0">Add Daily Entry</h3>
+          <form id="entryForm">
+            <label>Date<br><input type="date" id="entryDate" required></label>
+            <label>Profit / Loss<br><input type="number" step="0.01" id="entryPL" required placeholder="e.g. -1500 or 2000"></label>
+            <label style="flex:1 1 100%">Notes<br><input type="text" id="entryNote" placeholder="Optional note"></label>
+            <div style="width:100%;display:flex;gap:8px;margin-top:8px">
+              <button type="submit">Save Entry</button>
+              <button type="button" id="clearForm" class="ghost">Clear</button>
+            </div>
+          </form>
+    <button id="addDepositBtn">Add Deposit</button>
+    <button id="addWithdrawalBtn">Add Withdrawal</button>
+
+          <div class="note">Tip: If you record multiple entries on the same day, only the last saved value will be used as that day's P/L (you can edit history).</div>
+
+          <h4 style="margin-top:12px">History</h4>
+          <div style="overflow:auto;max-height:320px">
+            <table id="historyTable">
+              <thead>
+                <tr><th>Date</th><th>Day P/L</th><th>Capital End</th><th>Note</th><th class="center">Actions</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="card">
+          <h3 style="margin-top:0">Overview & Chart</h3>
+          <div class="chart-wrap">
+            <canvas id="plChart"></canvas>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+            <button id="bestWorstBtn" class="ghost">Best / Worst Day</button>
+            <button id="resetBtn" class="danger-btn">Reset All Data</button>
+          </div>
+          <div id="bestWorst" class="note"></div>
+        </aside>
+      </main>
+
+      <footer>
+        <div class="small muted">This app stores everything locally in your browser. Use Export to save a backup, and Import to restore.</div>
+      </footer>
+    </section>
+  </div>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    // localStorage key
+    const STORAGE_KEY = 'trader_pl_data_v1'; // same key, will include new fields
+
+    // DOM
+    const currentCapitalEl = document.getElementById('currentCapital');
+    const todayPLEl = document.getElementById('todayPL');
+    const totalPLEl = document.getElementById('totalPL');
+    const todayDateEl = document.getElementById('todayDate');
+    const entryForm = document.getElementById('entryForm');
+    const entryDate = document.getElementById('entryDate');
+    const entryPL = document.getElementById('entryPL');
+    const entryNote = document.getElementById('entryNote');
+    const historyTableBody = document.querySelector('#historyTable tbody');
+    const setInitialBtn = document.getElementById('setInitialBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const clearFormBtn = document.getElementById('clearForm');
+    const resetBtn = document.getElementById('resetBtn');
+    const bestWorstBtn = document.getElementById('bestWorstBtn');
+    const bestWorstDiv = document.getElementById('bestWorst');
+
+    // state
+    let state = loadState();
+
+    // chart
+    let chart = null;
+
+    // helpers
+    function todayISO(){ const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+
+    function loadState(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return {initialCapital:0,entries:{},deposits:{},withdrawals:{}};
+        return JSON.parse(raw);
+      }catch(e){console.error('load error',e);return {initialCapital:0,entries:{}}}
+    }
+
+    function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+    function formatCurrency(n){
+      const sign = n < 0 ? '-' : '';
+      const v = Math.abs(Number(n) || 0).toFixed(2);
+      // indian style grouping
+      const parts = v.split('.');
+      let x = parts[0];
+      let last3 = x.slice(-3);
+      let rest = x.slice(0,-3);
+      if(rest !== '') last3 = ',' + last3;
+      rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g,",");
+      const intPart = rest + last3;
+      return sign + '₹' + intPart + '.' + parts[1];
+    }
+
+    function computeDerived(){
+      // sort dates ascending
+      const dates = Object.keys(state.entries).sort();
+      let capital = Number(state.initialCapital || 0);
+      const rows = [];
+      let totalPL = 0;
+      for(const d of dates){
+        const pl = Number(state.entries[d].pl || 0);
+        totalPL += pl;
+        capital = Number((capital + pl).toFixed(2));
+        rows.push({date:d,pl:pl,capitalEnd:capital,note:state.entries[d].note||''});
+      }
+      return {rows,capital,totalPL};
+    }
+
+    function renderDashboard(){
+      const {rows,capital,totalPL} = computeDerived();
+      currentCapitalEl.textContent = formatCurrency(capital);
+      totalPLEl.textContent = formatCurrency(totalPL);
+
+      const t = todayISO();
+      todayDateEl.textContent = t;
+      const todayEntry = state.entries[t];
+      const todayVal = todayEntry ? Number(todayEntry.pl) : 0;
+      todayPLEl.textContent = formatCurrency(todayVal);
+      if(todayVal > 0){ todayPLEl.classList.add('green'); todayPLEl.classList.remove('red'); }
+      else if(todayVal < 0){ todayPLEl.classList.add('red'); todayPLEl.classList.remove('green'); }
+      else { todayPLEl.classList.remove('green'); todayPLEl.classList.remove('red'); }
+
+      renderHistory(rows);
+      renderChart(rows);
+    }
+
+    function renderHistory(rows){
+      historyTableBody.innerHTML = '';
+      // reverse order so newest first
+      const rev = rows.slice().reverse();
+      for(const r of rev){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${r.date}</td>
+          <td>${formatCurrency(r.pl)}</td>
+          <td>${formatCurrency(r.capitalEnd)}</td>
+          <td>${(r.note || '')}</td>
+          <td class="actions center">
+            <button data-date="${r.date}" class="editBtn ghost">Edit</button>
+            <button data-date="${r.date}" class="delBtn ghost">Delete</button>
+          </td>`;
+        historyTableBody.appendChild(tr);
+      }
+      // attach listeners
+      document.querySelectorAll('.editBtn').forEach(b=>b.addEventListener('click',onEdit));
+      document.querySelectorAll('.delBtn').forEach(b=>b.addEventListener('click',onDelete));
+    }
+
+    function renderChart(rows){
+      const labels = rows.map(r=>r.date);
+      const data = rows.map(r=>r.capitalEnd);
+      const ctx = document.getElementById('plChart').getContext('2d');
+      if(chart) chart.destroy();
+      chart = new Chart(ctx,{
+        type:'line',
+        data:{labels, datasets:[{label:'Capital',data,fill:false,tension:0.2}]},
+        options:{scales:{x:{display:true},y:{display:true}},plugins:{legend:{display:false}},maintainAspectRatio:false}
+      });
+    }
+
+    // form submit
+    entryForm.addEventListener('submit',(e)=>{
+      e.preventDefault();
+      const d = entryDate.value;
+      if(!d){ alert('Please select date'); return; }
+      const pl = Number(entryPL.value || 0);
+      state.entries[d] = {pl:Number(pl.toFixed(2)),note:entryNote.value||''};
+      saveState();
+      renderDashboard();
+      entryForm.reset();
+      entryDate.focus();
+    });
+
+    clearFormBtn.addEventListener('click',()=>{ entryForm.reset(); });
+
+    function onEdit(e){
+      const d = e.currentTarget.dataset.date;
+      const rec = state.entries[d];
+      if(!rec) return;
+      entryDate.value = d;
+      entryPL.value = rec.pl;
+      entryNote.value = rec.note || '';
+      window.scrollTo({top:0,behavior:'smooth'});
+    }
+
+    function onDelete(e){
+      const d = e.currentTarget.dataset.date;
+      if(!confirm('Delete entry for '+d+' ?')) return;
+      delete state.entries[d];
+      saveState();
+      renderDashboard();
+    }
+
+    setInitialBtn.addEventListener('click',()=>{
+      const val = prompt('Enter initial capital (number). Current: '+(state.initialCapital||0));
+      if(val===null) return;
+      const n = Number(val);
+      if(isNaN(n)){ alert('Not a number'); return; }
+      state.initialCapital = Number(n.toFixed(2));
+      saveState();
+      renderDashboard();
+    });
+
+    exportBtn.addEventListener('click',()=>{
+      const dataStr = JSON.stringify(state,null,2);
+      const blob = new Blob([dataStr],{type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'trader_pl_backup_'+new Date().toISOString().slice(0,10)+'.json';
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    importBtn.addEventListener('click',()=>{
+      const input = document.createElement('input'); input.type='file'; input.accept='application/json';
+      input.addEventListener('change',()=>{
+        const f = input.files[0]; if(!f) return;
+        const reader = new FileReader();
+        reader.onload = ()=>{
+          try{
+            const parsed = JSON.parse(reader.result);
+            if(!confirm('Import will replace current local data. Continue?')) return;
+            state = parsed; saveState(); renderDashboard();
+            alert('Imported');
+          }catch(err){ alert('Invalid JSON'); }
+        };
+        reader.readAsText(f);
+      });
+      input.click();
+    });
+
+    resetBtn.addEventListener('click',()=>{
+      if(!confirm('Reset ALL data stored locally? This cannot be undone unless you have an export.')) return;
+      state = {initialCapital:0,entries:{}}; saveState(); renderDashboard();
+      alert('Reset complete');
+    });
+
+    bestWorstBtn.addEventListener('click',()=>{
+      const rows = computeDerived().rows;
+      if(!rows.length){ bestWorstDiv.textContent = 'No data yet'; return; }
+      let best = rows[0], worst = rows[0];
+      for(const r of rows){ if(r.pl > best.pl) best = r; if(r.pl < worst.pl) worst = r; }
+      bestWorstDiv.innerHTML = `Best: <strong>${best.date}</strong> ${formatCurrency(best.pl)}<br>Worst: <strong>${worst.date}</strong> ${formatCurrency(worst.pl)}`;
+    });
+
+    // init
+    (function init(){
+      // if no date set in form, default to today
+      entryDate.value = todayISO();
+      renderDashboard();
+    })();
+  </script>
+</body>
+</html>
